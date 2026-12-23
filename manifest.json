@@ -1,0 +1,16 @@
+{
+  "name": "22 Governors Solar Monitor",
+  "short_name": "22 Governors",
+  "description": "8.70 kW Solar Generation, Home Usage & 1-for-1 Net Metering Tracker",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/869/869869.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="22 Governors" />
+  <link rel="manifest" href="manifest.json" />
+  <title>22 Governors • 8.70 kW Solar & Net Metering Monitor</title>
+
+  <!-- Chart.js + jsPDF + AutoTable via CDN (Zero installation needed) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --solar: #f59e0b;
+      --home: #38bdf8;
+      --export: #10b981;
+      --import: #f43f5e;
+      --accent: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; max-width: 1180px; margin: 0 auto; padding-bottom: 60px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    .brand h1 { font-size: 1.45rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 0.78rem; background: rgba(245, 158, 11, 0.16); color: var(--solar); border: 1px solid rgba(245, 158, 11, 0.4); padding: 3px 9px; border-radius: 999px; font-weight: 600; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input, button { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 9px 13px; border-radius: 8px; font-size: 0.88rem; }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button.primary { background: var(--solar); color: #0f172a; border-color: var(--solar); }
+    button.primary:hover { filter: brightness(1.08); }
+    button.secondary:hover { border-color: var(--muted); }
+
+    .banner { background: rgba(99, 102, 241, 0.15); border: 1px solid rgba(99, 102, 241, 0.45); padding: 12px 16px; border-radius: 10px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 0.88rem; }
+
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .card-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; }
+    .card-val { font-size: 1.65rem; font-weight: 700; }
+    .card-sub { font-size: 0.8rem; color: var(--muted); margin-top: 5px; }
+    .c-solar { color: var(--solar); }
+    .c-home { color: var(--home); }
+    .c-export { color: var(--export); }
+    .c-import { color: var(--import); }
+
+    .section { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 20px; }
+    .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .section-title { font-size: 1.05rem; font-weight: 600; }
+    .chart-box { position: relative; height: 300px; width: 100%; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 720px; }
+    th, td { padding: 10px 10px; text-align: right; border-bottom: 1px solid var(--border); }
+    th:first-child, td:first-child { text-align: left; font-weight: 600; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    tfoot td { font-weight: 700; background: rgba(255,255,255,0.03); border-top: 2px solid var(--border); }
+
+    /* Modal */
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 50; align-items: center; justify-content: center; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: var(--card); border: 1px solid var(--border); border-radius: 14px; max-width: 480px; width: 100%; padding: 22px; }
+    .modal h2 { font-size: 1.15rem; margin-bottom: 14px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 4px; }
+    .field input { width: 100%; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1>☀️ <span id="hdrHomeName">22 Governors</span> <span class="badge"><span id="hdrSysSize">8.70</span> kW System</span></h1>
+      <div class="sub" id="lastSyncText">PVS6 Firmware 61846 • 15-Min Snapshots • 1-for-1 Net Metering (23.60¢/kWh + $9.62/mo)</div>
+    </div>
+    <div class="controls">
+      <select id="yearSelect"></select>
+      <button class="primary" onclick="downloadYearlyPDF()">📄 Yearly PDF Report</button>
+      <button class="secondary" onclick="exportCSV()">⬇️ CSV</button>
+      <button class="secondary" onclick="openSettings()">⚙️ Settings</button>
+    </div>
+  </header>
+
+  <div id="demoBanner" class="banner">
+    <div>
+      <strong>Preview Mode Active:</strong> Showing realistic sample data for <strong>22 Governors (8.70 kW)</strong> so you can test charts & the Yearly PDF Report right now. Click <strong>⚙️ Settings</strong> to connect your live Supabase database.
+    </div>
+    <button class="secondary" onclick="openSettings()">Connect Database</button>
+  </div>
+
+  <!-- LIVE SNAPSHOT ROW -->
+  <div class="grid-cards">
+    <div class="card">
+      <div class="card-label">Latest Solar Generation</div>
+      <div class="card-val c-solar" id="liveSolar">0.00 kW</div>
+      <div class="card-sub" id="liveTime">Latest 15-min snapshot</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Latest Home Usage</div>
+      <div class="card-val c-home" id="liveHome">0.00 kW</div>
+      <div class="card-sub">Real-time house load</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Latest Grid Flow</div>
+      <div class="card-val" id="liveGrid">0.00 kW</div>
+      <div class="card-sub" id="liveGridDir">Balanced</div>
+    </div>
+    <div class="card">
+      <div class="card-label">1-for-1 Credit Bank (YTD)</div>
+      <div class="card-val c-export" id="ytdCreditBank">0 kWh</div>
+      <div class="card-sub" id="ytdCreditValue">Rollover kWh credits</div>
+    </div>
+  </div>
+
+  <!-- ANNUAL SUMMARY KPIs -->
+  <div class="grid-cards">
+    <div class="card">
+      <div class="card-label">Annual Solar Produced</div>
+      <div class="card-val c-solar" id="yrSolarKwh">0 kWh</div>
+      <div class="card-sub" id="yrSelfConsumption">Direct solar used by home</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Annual Home Usage</div>
+      <div class="card-val c-home" id="yrHomeKwh">0 kWh</div>
+      <div class="card-sub" id="yrNetGridKwh">Net grid import/export</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Self-Sufficiency</div>
+      <div class="card-val c-export" id="yrSelfSuff">0.0%</div>
+      <div class="card-sub" id="yrSolarOffset">Net solar offset: 0%</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Est. Annual Solar Savings</div>
+      <div class="card-val c-export" id="yrSavings">$0.00</div>
+      <div class="card-sub" id="yrEstBill">Est. total electric bill w/ fixed fee</div>
+    </div>
+  </div>
+
+  <!-- TODAY'S 15-MINUTE LIVE CURVE -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Latest 24 Hours (15-Minute Snapshots: Solar vs. Home vs. Grid)</div>
+    </div>
+    <div class="chart-box">
+      <canvas id="dailyChart"></canvas>
+    </div>
+  </div>
+
+  <!-- MONTHLY BAR CHART -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Monthly Generation vs. Home Usage (<span id="chartYearLabel">2026</span>)</div>
+    </div>
+    <div class="chart-box">
+      <canvas id="monthlyChart"></canvas>
+    </div>
+  </div>
+
+  <!-- MONTHLY NET METERING BREAKDOWN TABLE -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-title">Monthly 1-for-1 Net Metering & Financial Breakdown</div>
+    </div>
+    <div class="table-wrap">
+      <table id="monthlyTable">
+        <thead>
+          <tr>
+            <th>Month</th>
+            <th>Solar Gen (kWh)</th>
+            <th>Home Use (kWh)</th>
+            <th>Grid Import (kWh)</th>
+            <th>Grid Export (kWh)</th>
+            <th>Credit Bank (kWh)</th>
+            <th>Self-Suff.</th>
+            <th>Est. Utility Bill</th>
+            <th>Solar Savings</th>
+          </tr>
+        </thead>
+        <tbody id="monthlyTbody"></tbody>
+        <tfoot id="monthlyTfoot"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <h2>⚙️ Database & Utility Rate Settings</h2>
+      <div class="field">
+        <label>Supabase Project URL (leave blank for Preview Mode)</label>
+        <input type="text" id="cfgSupabaseUrl" placeholder="https://xxxx.supabase.co" />
+      </div>
+      <div class="field">
+        <label>Supabase Anon Public Key</label>
+        <input type="password" id="cfgSupabaseKey" placeholder="eyJhbGciOiJIUzI1NiIs..." />
+      </div>
+      <div class="field">
+        <label>Home Name (PDF Report Header)</label>
+        <input type="text" id="cfgHomeName" value="22 Governors" />
+      </div>
+      <div class="field">
+        <label>System Size (kW)</label>
+        <input type="number" step="0.01" id="cfgSysSize" value="8.70" />
+      </div>
+      <div class="field">
+        <label>Electric Retail Rate ($ per kWh — 23.60¢ = 0.2360)</label>
+        <input type="number" step="0.0001" id="cfgRate" value="0.2360" />
+      </div>
+      <div class="field">
+        <label>Monthly Fixed Customer Charge ($)</label>
+        <input type="number" step="0.01" id="cfgFixedFee" value="9.62" />
+      </div>
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeSettings()">Cancel</button>
+        <button class="primary" onclick="saveSettings()">Save & Reload</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  let config = {
+    supabaseUrl: localStorage.getItem("gov22_sb_url") || "",
+    supabaseKey: localStorage.getItem("gov22_sb_key") || "",
+    homeName: localStorage.getItem("gov22_home") || "22 Governors",
+    sysSize: parseFloat(localStorage.getItem("gov22_size") || "8.70"),
+    rate: parseFloat(localStorage.getItem("gov22_rate") || "0.2360"),
+    fixedFee: parseFloat(localStorage.getItem("gov22_fee") || "9.62")
+  };
+
+  let allSnapshots = [];
+  let dailyChartInstance = null;
+  let monthlyChartInstance = null;
+  let currentReportData = null;
+
+  function openSettings() {
+    document.getElementById("cfgSupabaseUrl").value = config.supabaseUrl;
+    document.getElementById("cfgSupabaseKey").value = config.supabaseKey;
+    document.getElementById("cfgHomeName").value = config.homeName;
+    document.getElementById("cfgSysSize").value = config.sysSize;
+    document.getElementById("cfgRate").value = config.rate;
+    document.getElementById("cfgFixedFee").value = config.fixedFee;
+    document.getElementById("settingsModal").classList.add("open");
+  }
+  function closeSettings() {
+    document.getElementById("settingsModal").classList.remove("open");
+  }
+  function saveSettings() {
+    config.supabaseUrl = document.getElementById("cfgSupabaseUrl").value.trim();
+    config.supabaseKey = document.getElementById("cfgSupabaseKey").value.trim();
+    config.homeName = document.getElementById("cfgHomeName").value.trim() || "22 Governors";
+    config.sysSize = parseFloat(document.getElementById("cfgSysSize").value) || 8.70;
+    config.rate = parseFloat(document.getElementById("cfgRate").value) || 0.2360;
+    config.fixedFee = parseFloat(document.getElementById("cfgFixedFee").value) || 9.62;
+
+    localStorage.setItem("gov22_sb_url", config.supabaseUrl);
+    localStorage.setItem("gov22_sb_key", config.supabaseKey);
+    localStorage.setItem("gov22_home", config.homeName);
+    localStorage.setItem("gov22_size", config.sysSize);
+    localStorage.setItem("gov22_rate", config.rate);
+    localStorage.setItem("gov22_fee", config.fixedFee);
+
+    closeSettings();
+    initApp();
+  }
+
+  // Generate realistic 8.70 kW demo snapshots when Supabase isn't linked yet
+  function generateDemoSnapshots(year) {
+    const snaps = [];
+    const seasonalSolarPeak = [3.6, 4.7, 6.2, 7.3, 8.1, 8.4, 8.2, 7.6, 6.5, 5.0, 3.8, 3.2];
+    const seasonalHomeBase = [1.35, 1.3, 1.1, 0.95, 1.05, 1.55, 1.85, 1.75, 1.2, 1.0, 1.2, 1.4];
+
+    // Create 4 representative days per month scaled cleanly + full 96 intervals for today
+    for (let m = 0; m < 12; m++) {
+      const daysInMonth = new Date(year, m + 1, 0).getDate();
+      for (let d = 1; d <= daysInMonth; d++) {
+        const weatherFactor = 0.72 + ((d * 7 + m * 3) % 10) * 0.045;
+        for (let h = 0; h < 24; h++) {
+          for (let q = 0; q < 60; q += 15) {
+            const hourDec = h + q / 60;
+            let solarKw = 0;
+            if (hourDec >= 6.5 && hourDec <= 18.5) {
+              const bell = Math.sin(((hourDec - 6.5) / 12) * Math.PI);
+              solarKw = Math.max(0, seasonalSolarPeak[m] * Math.pow(bell, 1.4) * weatherFactor);
+            }
+            const eveningBump = (hourDec >= 17 && hourDec <= 21.5) ? 0.85 : 0;
+            const morningBump = (hourDec >= 6.5 && hourDec <= 8.5) ? 0.45 : 0;
+            const homeKw = seasonalHomeBase[m] * (0.75 + ((h + d) % 5) * 0.08) + eveningBump + morningBump;
+            const gridKw = homeKw - solarKw;
+
+            snaps.push({
+              recorded_at: new Date(year, m, d, h, q, 0).toISOString(),
+              solar_kw: +solarKw.toFixed(3),
+              home_kw: +homeKw.toFixed(3),
+              grid_kw: +gridKw.toFixed(3)
+            });
+          }
+        }
+      }
+    }
+    return snaps;
+  }
+
+  async function fetchSupabaseSnapshots() {
+    let all = [];
+    let offset = 0;
+    const limit = 1000;
+    while (true) {
+      const url = `${config.supabaseUrl.replace(/\/$/, "")}/rest/v1/solar_snapshots?select=recorded_at,solar_kw,home_kw,grid_kw&order=recorded_at.asc&limit=${limit}&offset=${offset}`;
+      const res = await fetch(url, {
+        headers: {
+          "apikey": config.supabaseKey,
+          "Authorization": `Bearer ${config.supabaseKey}`
+        }
+      });
+      if (!res.ok) throw new Error("Supabase fetch failed: " + res.status);
+      const batch = await res.json();
+      all = all.concat(batch);
+      if (batch.length < limit) break;
+      offset += limit;
+    }
+    return all;
+  }
+
+  function computeYearlyReport(snapshots, year) {
+    const monthly = Array.from({ length: 12 }, (_, idx) => ({
+      monthIdx: idx,
+      monthName: MONTHS[idx],
+      count: 0,
+      solarKwh: 0,
+      homeKwh: 0,
+      importKwh: 0,
+      exportKwh: 0,
+      directSolarKwh: 0
+    }));
+
+    for (const s of snapshots) {
+      const dt = new Date(s.recorded_at);
+      if (dt.getFullYear() !== year) continue;
+      const m = dt.getMonth();
+      const sKwh = Number(s.solar_kw) * 0.25;
+      const hKwh = Number(s.home_kw) * 0.25;
+      const gKw = Number(s.grid_kw);
+      const impKwh = Math.max(gKw, 0) * 0.25;
+      const expKwh = Math.max(-gKw, 0) * 0.25;
+      const directKwh = Math.max(0, hKwh - impKwh);
+
+      monthly[m].count++;
+      monthly[m].solarKwh += sKwh;
+      monthly[m].homeKwh += hKwh;
+      monthly[m].importKwh += impKwh;
+      monthly[m].exportKwh += expKwh;
+      monthly[m].directSolarKwh += directKwh;
+    }
+
+    // Apply 1-for-1 kWh Net Metering Credit Bank across the months
+    let creditBankKwh = 0;
+    let totSolar = 0, totHome = 0, totImp = 0, totExp = 0, totDirect = 0, totBill = 0, totNoSolarBill = 0;
+
+    for (const row of monthly) {
+      const activeMonth = row.count > 0;
+      const netMonthGrid = row.importKwh - row.exportKwh; // >0 needed net import, <0 net surplus exported
+      let billedKwh = 0;
+
+      if (netMonthGrid <= 0) {
+        // Generated more than used: add surplus 1-for-1 kWh to rollover bank
+        creditBankKwh += Math.abs(netMonthGrid);
+        billedKwh = 0;
+      } else {
+        // Used more than generated: pull from 1-for-1 kWh credit bank first
+        if (creditBankKwh >= netMonthGrid) {
+          creditBankKwh -= netMonthGrid;
+          billedKwh = 0;
+        } else {
+          billedKwh = netMonthGrid - creditBankKwh;
+          creditBankKwh = 0;
+        }
+      }
+
+      row.creditBankEnd = creditBankKwh;
+      row.billedKwh = billedKwh;
+      row.selfSufficiencyPct = row.homeKwh > 0 ? (row.directSolarKwh / row.homeKwh) * 100 : 0;
+      row.estBill = activeMonth ? (config.fixedFee + billedKwh * config.rate) : 0;
+      const billWithoutSolar = activeMonth ? (config.fixedFee + row.homeKwh * config.rate) : 0;
+      row.solarSavings = billWithoutSolar - row.estBill;
+
+      totSolar += row.solarKwh;
+      totHome += row.homeKwh;
+      totImp += row.importKwh;
+      totExp += row.exportKwh;
+      totDirect += row.directSolarKwh;
+      totBill += row.estBill;
+      totNoSolarBill += billWithoutSolar;
+    }
+
+    // Include value of remaining banked 1-for-1 kWh credits at year-end
+    const totalSavingsWithBank = (totNoSolarBill - totBill) + (creditBankKwh * config.rate);
+    const annualSelfSuff = totHome > 0 ? (totDirect / totHome) * 100 : 0;
+    const annualSolarOffset = totHome > 0 ? (totSolar / totHome) * 100 : 0;
+
+    return {
+      year,
+      monthly,
+      totals: {
+        solarKwh: totSolar,
+        homeKwh: totHome,
+        importKwh: totImp,
+        exportKwh: totExp,
+        directSolarKwh: totDirect,
+        endingCreditBankKwh: creditBankKwh,
+        endingCreditValue: creditBankKwh * config.rate,
+        selfSufficiencyPct: annualSelfSuff,
+        solarOffsetPct: annualSolarOffset,
+        estAnnualBill: totBill,
+        estSavings: totalSavingsWithBank,
+        billSavingsRealized: totNoSolarBill - totBill
+      }
+    };
+  }
+
+  function renderUI(year) {
+    document.getElementById("hdrHomeName").textContent = config.homeName;
+    document.getElementById("hdrSysSize").textContent = config.sysSize.toFixed(2);
+    document.getElementById("lastSyncText").textContent =
+      `PVS6 Firmware 61846 • 15-Min Snapshots • 1-for-1 Net Metering (${(config.rate * 100).toFixed(2)}¢/kWh + $${config.fixedFee.toFixed(2)}/mo)`;
+    document.getElementById("chartYearLabel").textContent = year;
+
+    const report = computeYearlyReport(allSnapshots, year);
+    currentReportData = report;
+
+    // Latest live snapshot
+    const latest = allSnapshots[allSnapshots.length - 1];
+    if (latest) {
+      document.getElementById("liveSolar").textContent = `${Number(latest.solar_kw).toFixed(2)} kW`;
+      document.getElementById("liveHome").textContent = `${Number(latest.home_kw).toFixed(2)} kW`;
+      const g = Number(latest.grid_kw);
+      const gridEl = document.getElementById("liveGrid");
+      gridEl.textContent = `${Math.abs(g).toFixed(2)} kW`;
+      gridEl.className = "card-val " + (g <= 0 ? "c-export" : "c-import");
+      document.getElementById("liveGridDir").textContent = g < -0.02 ? "Exporting to Grid (Banking Credits)" : (g > 0.02 ? "Importing from Grid" : "Grid Balanced");
+      document.getElementById("liveTime").textContent = "Recorded " + new Date(latest.recorded_at).toLocaleString();
+    }
+
+    const t = report.totals;
+    document.getElementById("ytdCreditBank").textContent = `${Math.round(t.endingCreditBankKwh).toLocaleString()} kWh`;
+    document.getElementById("ytdCreditValue").textContent = `Worth $${t.endingCreditValue.toFixed(2)} at ${(config.rate*100).toFixed(2)}¢/kWh`;
+
+    document.getElementById("yrSolarKwh").textContent = `${Math.round(t.solarKwh).toLocaleString()} kWh`;
+    document.getElementById("yrSelfConsumption").textContent = `${Math.round(t.directSolarKwh).toLocaleString()} kWh used directly on-site`;
+
+    document.getElementById("yrHomeKwh").textContent = `${Math.round(t.homeKwh).toLocaleString()} kWh`;
+    const netGrid = t.importKwh - t.exportKwh;
+    document.getElementById("yrNetGridKwh").textContent = netGrid <= 0
+      ? `Net Exporter: ${Math.round(Math.abs(netGrid)).toLocaleString()} kWh surplus`
+      : `Net Importer: ${Math.round(netGrid).toLocaleString()} kWh net pulled`;
+
+    document.getElementById("yrSelfSuff").textContent = `${t.selfSufficiencyPct.toFixed(1)}%`;
+    document.getElementById("yrSolarOffset").textContent = `Total 1-for-1 Solar Offset: ${t.solarOffsetPct.toFixed(1)}%`;
+
+    document.getElementById("yrSavings").textContent = `$${t.estSavings.toFixed(2)}`;
+    document.getElementById("yrEstBill").textContent = `Est. Annual Utility Paid: $${t.estAnnualBill.toFixed(2)}`;
+
+    // Populate Table
+    const tbody = document.getElementById("monthlyTbody");
+    tbody.innerHTML = "";
+    for (const r of report.monthly) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${r.monthName} ${year}</td>
+        <td>${r.solarKwh.toFixed(1)}</td>
+        <td>${r.homeKwh.toFixed(1)}</td>
+        <td>${r.importKwh.toFixed(1)}</td>
+        <td>${r.exportKwh.toFixed(1)}</td>
+        <td>${r.creditBankEnd.toFixed(1)}</td>
+        <td>${r.selfSufficiencyPct.toFixed(1)}%</td>
+        <td>$${r.estBill.toFixed(2)}</td>
+        <td class="c-export">$${r.solarSavings.toFixed(2)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    document.getElementById("monthlyTfoot").innerHTML = `
+      <tr>
+        <td>Annual Total</td>
+        <td>${t.solarKwh.toFixed(1)}</td>
+        <td>${t.homeKwh.toFixed(1)}</td>
+        <td>${t.importKwh.toFixed(1)}</td>
+        <td>${t.exportKwh.toFixed(1)}</td>
+        <td>${t.endingCreditBankKwh.toFixed(1)}</td>
+        <td>${t.selfSufficiencyPct.toFixed(1)}%</td>
+        <td>$${t.estAnnualBill.toFixed(2)}</td>
+        <td class="c-export">$${t.billSavingsRealized.toFixed(2)}</td>
+      </tr>
+    `;
+
+    renderCharts(report);
+  }
+
+  function renderCharts(report) {
+    // 1. Latest 24h (96 snapshots)
+    const recent = allSnapshots.slice(-96);
+    const labels24 = recent.map(s => {
+      const d = new Date(s.recorded_at);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    });
+
+    if (dailyChartInstance) dailyChartInstance.destroy();
+    dailyChartInstance = new Chart(document.getElementById("dailyChart"), {
+      type: "line",
+      data: {
+        labels: labels24,
+        datasets: [
+          { label: "Solar Generation (kW)", data: recent.map(s => s.solar_kw), borderColor: "#f59e0b", backgroundColor: "rgba(245,158,11,0.15)", fill: true, tension: 0.3, pointRadius: 0 },
+          { label: "Home Usage (kW)", data: recent.map(s => s.home_kw), borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.08)", fill: true, tension: 0.3, pointRadius: 0 },
+          { label: "Net Grid (+Import / -Export kW)", data: recent.map(s => s.grid_kw), borderColor: "#10b981", borderDash: [4, 4], fill: false, tension: 0.3, pointRadius: 0 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: "#cbd5e1" } } },
+        scales: {
+          x: { ticks: { color: "#94a3b8", maxTicksLimit: 12 }, grid: { color: "rgba(255,255,255,0.05)" } },
+          y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(255,255,255,0.05)" }, title: { display: true, text: "kW", color: "#94a3b8" } }
+        }
+      }
+    });
+
+    // 2. Monthly Bar Chart
+    if (monthlyChartInstance) monthlyChartInstance.destroy();
+    monthlyChartInstance = new Chart(document.getElementById("monthlyChart"), {
+      type: "bar",
+      data: {
+        labels: MONTHS,
+        datasets: [
+          { label: "Solar Generated (kWh)", data: report.monthly.map(m => +m.solarKwh.toFixed(1)), backgroundColor: "#f59e0b", borderRadius: 5 },
+          { label: "Home Usage (kWh)", data: report.monthly.map(m => +m.homeKwh.toFixed(1)), backgroundColor: "#38bdf8", borderRadius: 5 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: "#cbd5e1" } } },
+        scales: {
+          x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+          y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(255,255,255,0.05)" }, title: { display: true, text: "kWh", color: "#94a3b8" } }
+        }
+      }
+    });
+  }
+
+  // 1-Click Printable Yearly PDF Report Generator
+  function downloadYearlyPDF() {
+    if (!currentReportData) return;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "letter" });
+    const r = currentReportData;
+    const t = r.totals;
+
+    // Header Banner
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, 612, 86, "F");
+    doc.setTextColor(245, 158, 11);
+    doc.setFontSize(19);
+    doc.setFont("helvetica", "bold");
+    doc.text(`${config.homeName} — Annual Solar & Net Metering Report (${r.year})`, 36, 36);
+
+    doc.setTextColor(226, 232, 240);
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    doc.text(`System Size: ${config.sysSize.toFixed(2)} kW   |   PVS6 Firmware: 61846   |   Rate: ${(config.rate*100).toFixed(2)}¢/kWh (1-for-1 Credits) + $${config.fixedFee.toFixed(2)}/mo Fixed Fee`, 36, 56);
+    doc.text(`Report Generated: ${new Date().toLocaleDateString()}`, 36, 72);
+
+    // Annual Summary Boxes
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.text("Annual Performance & Self-Sufficiency Summary", 36, 112);
+
+    const summaryRows = [
+      [
+        `Total Solar Generated: ${t.solarKwh.toFixed(1)} kWh`,
+        `Total Home Usage: ${t.homeKwh.toFixed(1)} kWh`,
+        `Direct Self-Sufficiency: ${t.selfSufficiencyPct.toFixed(1)}%`
+      ],
+      [
+        `Total Grid Imported: ${t.importKwh.toFixed(1)} kWh`,
+        `Total Grid Exported: ${t.exportKwh.toFixed(1)} kWh`,
+        `1-for-1 Solar Offset: ${t.solarOffsetPct.toFixed(1)}%`
+      ],
+      [
+        `Year-End Credit Bank: ${t.endingCreditBankKwh.toFixed(1)} kWh ($${t.endingCreditValue.toFixed(2)})`,
+        `Est. Annual Utility Paid: $${t.estAnnualBill.toFixed(2)}`,
+        `Total Solar Value / Savings: $${t.estSavings.toFixed(2)}`
+      ]
+    ];
+
+    doc.autoTable({
+      startY: 120,
+      margin: { left: 36, right: 36 },
+      body: summaryRows,
+      theme: "grid",
+      styles: { fontSize: 9.2, cellPadding: 6, textColor: [15, 23, 42] }
+    });
+
+    // Embed Monthly Bar Chart Image
+    const chartCanvas = document.getElementById("monthlyChart");
+    if (chartCanvas) {
+      const chartImg = chartCanvas.toDataURL("image/png", 1.0);
+      doc.setFillColor(30, 41, 59);
+      doc.roundedRect(36, doc.lastAutoTable.finalY + 14, 540, 155, 6, 6, "F");
+      doc.addImage(chartImg, "PNG", 44, doc.lastAutoTable.finalY + 20, 524, 142);
+    }
+
+    // Monthly Breakdown Table
+    const tableStartY = doc.lastAutoTable.finalY + 184;
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.text(`Monthly Breakdown (${r.year})`, 36, tableStartY);
+
+    const bodyRows = r.monthly.map(m => [
+      m.monthName,
+      m.solarKwh.toFixed(1),
+      m.homeKwh.toFixed(1),
+      m.importKwh.toFixed(1),
+      m.exportKwh.toFixed(1),
+      m.creditBankEnd.toFixed(1),
+      `${m.selfSufficiencyPct.toFixed(1)}%`,
+      `$${m.estBill.toFixed(2)}`,
+      `$${m.solarSavings.toFixed(2)}`
+    ]);
+
+    const footRow = [[
+      "Annual Total",
+      t.solarKwh.toFixed(1),
+      t.homeKwh.toFixed(1),
+      t.importKwh.toFixed(1),
+      t.exportKwh.toFixed(1),
+      t.endingCreditBankKwh.toFixed(1),
+      `${t.selfSufficiencyPct.toFixed(1)}%`,
+      `$${t.estAnnualBill.toFixed(2)}`,
+      `$${t.billSavingsRealized.toFixed(2)}`
+    ]];
+
+    doc.autoTable({
+      startY: tableStartY + 8,
+      margin: { left: 36, right: 36 },
+      head: [["Month", "Solar (kWh)", "Home (kWh)", "Import (kWh)", "Export (kWh)", "Bank (kWh)", "Self-Suff.", "Est. Bill", "Bill Saved"]],
+      body: bodyRows,
+      foot: footRow,
+      theme: "striped",
+      headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8.2, halign: "right" },
+      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 8.5, halign: "right" },
+      styles: { fontSize: 8.2, cellPadding: 4.5, halign: "right" },
+      columnStyles: { 0: { halign: "left", fontStyle: "bold" } }
+    });
+
+    const safeName = config.homeName.replace(/[^a-z0-9]/gi, "_");
+    doc.save(`${safeName}_Solar_Report_${r.year}.pdf`);
+  }
+
+  function exportCSV() {
+    if (!allSnapshots.length) return;
+    const rows = ["recorded_at,solar_kw,home_kw,grid_kw,solar_kwh,home_kwh"];
+    for (const s of allSnapshots) {
+      rows.push(`${s.recorded_at},${s.solar_kw},${s.home_kw},${s.grid_kw},${(s.solar_kw*0.25).toFixed(4)},${(s.home_kw*0.25).toFixed(4)}`);
+    }
+    const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `22_Governors_Solar_15min_History.csv`;
+    a.click();
+  }
+
+  async function initApp() {
+    const demoBanner = document.getElementById("demoBanner");
+    const thisYear = new Date().getFullYear();
+
+    if (config.supabaseUrl && config.supabaseKey) {
+      try {
+        allSnapshots = await fetchSupabaseSnapshots();
+        demoBanner.style.display = "none";
+        if (allSnapshots.length === 0) {
+          demoBanner.style.display = "flex";
+          demoBanner.innerHTML = "<div><strong>Connected to Supabase!</strong> Waiting for your first 15-minute snapshot from GitHub Actions. Showing preview data until the first reading arrives.</div>";
+          allSnapshots = generateDemoSnapshots(thisYear);
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Could not connect to Supabase. Please double-check your Project URL and Anon Public Key in Settings.");
+        allSnapshots = generateDemoSnapshots(thisYear);
+      }
+    } else {
+      demoBanner.style.display = "flex";
+      allSnapshots = generateDemoSnapshots(thisYear);
+    }
+
+    // Populate available years dropdown
+    const years = [...new Set(allSnapshots.map(s => new Date(s.recorded_at).getFullYear()))].sort((a, b) => b - a);
+    if (!years.length) years.push(thisYear);
+    const sel = document.getElementById("yearSelect");
+    sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join("");
+    sel.onchange = () => renderUI(parseInt(sel.value));
+
+    renderUI(years[0]);
+  }
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+  initApp();
+</script>
+</body>
+</html>
