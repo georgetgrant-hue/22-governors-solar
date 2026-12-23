@@ -51,25 +51,25 @@ def authenticate_sunstrong(email, password):
         "password": password,
         "stateToken": None
     }
-    extra_headers = {
-        "Accept": "application/json"
-    }
-    resp = http_post(SUNSTRONG_AUTH_URL, payload, extra_headers)
     
-    # Okta returns data in a sessionToken or accessToken field
-    token = (
-        resp.get("sessionToken")
-        or resp.get("access_token")
-        or resp.get("accessToken")
-        or (resp.get("data") or {}).get("access_token")
-        or (resp.get("token") or {}).get("access_token")
-    )
+    # Step 1: Initial signin
+    resp = http_post(SUNSTRONG_AUTH_URL, payload)
     
-    if not token:
-        print(f"Raw auth response: {json.dumps(resp, indent=2)}")
-        raise RuntimeError(f"Authentication succeeded but no token found. Keys: {list(resp.keys())}")
+    # Check if we got a sessionToken (direct success)
+    if "sessionToken" in resp:
+        return resp["sessionToken"], resp
     
-    return token, resp
+    # Check if we got a stateToken (MFA or multi-step flow)
+    if "stateToken" in resp:
+        print(f"Okta returned stateToken — MFA or multi-step flow detected.")
+        print(f"Available factors: {resp.get('factors', [])}")
+        print(f"Status: {resp.get('status', 'unknown')}")
+        raise RuntimeError(
+            "Okta signin requires MFA or multi-step authentication. "
+            "Please use the SunStrong app or update the script to handle MFA."
+        )
+    
+    raise RuntimeError(f"Unexpected Okta response: {json.dumps(resp)}")
 
 def fetch_live_power(token, site_id_override=None):
     auth_headers = {"Authorization": f"Bearer {token}"}
