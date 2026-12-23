@@ -46,30 +46,43 @@ def http_post(url, payload, extra_headers=None):
         raise
 
 def authenticate_sunstrong(email, password):
+    # Auth endpoint needs clean headers — no GraphQL client headers
+    auth_headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "SunStrongConnect/1.1.2 (iPhone; iOS 18.0)"
+    }
+    
     payload = {
         "username": email,
         "password": password,
         "stateToken": None
     }
     
-    # Step 1: Initial signin
-    resp = http_post(SUNSTRONG_AUTH_URL, payload)
+    try:
+        resp = http_post(SUNSTRONG_AUTH_URL, payload, auth_headers)
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        print(f"\n=== AUTH FAILED ===")
+        print(f"Payload sent: {json.dumps(payload)}")
+        print(f"Headers sent: {json.dumps(auth_headers)}")
+        print(f"Status: {e.code}")
+        print(f"Body: {body}")
+        print("=== END AUTH FAILED ===\n")
+        raise
     
-    # Check if we got a sessionToken (direct success)
+    # Check for sessionToken (Okta returns this on successful signin)
     if "sessionToken" in resp:
         return resp["sessionToken"], resp
     
-    # Check if we got a stateToken (MFA or multi-step flow)
+    # If Okta returned a stateToken, MFA is required
     if "stateToken" in resp:
-        print(f"Okta returned stateToken — MFA or multi-step flow detected.")
-        print(f"Available factors: {resp.get('factors', [])}")
-        print(f"Status: {resp.get('status', 'unknown')}")
-        raise RuntimeError(
-            "Okta signin requires MFA or multi-step authentication. "
-            "Please use the SunStrong app or update the script to handle MFA."
-        )
+        print(f"Okta requires MFA. Factors: {resp.get('factors', [])}")
+        raise RuntimeError("MFA is required but not implemented in this script.")
     
-    raise RuntimeError(f"Unexpected Okta response: {json.dumps(resp)}")
+    # Unexpected response
+    print(f"Unexpected Okta response: {json.dumps(resp, indent=2)}")
+    raise RuntimeError(f"Authentication returned unexpected response: {list(resp.keys())}")
 
 def fetch_live_power(token, site_id_override=None):
     auth_headers = {"Authorization": f"Bearer {token}"}
