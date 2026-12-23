@@ -33,8 +33,17 @@ def http_post(url, payload, extra_headers=None):
         headers.update(extra_headers)
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=25) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        print(f"\n=== HTTP ERROR from {url} ===")
+        print(f"Status: {e.code} {e.reason}")
+        print(f"Headers: {dict(e.headers)}")
+        print(f"Body: {body}")
+        print("=== END HTTP ERROR ===\n")
+        raise
 
 def authenticate_sunstrong(email, password):
     payload = {
