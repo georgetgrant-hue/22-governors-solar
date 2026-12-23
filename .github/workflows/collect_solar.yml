@@ -1,0 +1,28 @@
+name: 22 Governors 15-Min Solar Recorder
+
+on:
+  schedule:
+    # Runs automatically every 15 minutes, 24/7 in the cloud
+    - cron: '*/15 * * * *'
+  workflow_dispatch: # Lets you click "Run workflow" manually to test right away!
+
+jobs:
+  record-snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Capture 15-Minute Solar Snapshot
+        env:
+          SUNSTRONG_EMAIL: ${{ secrets.SUNSTRONG_EMAIL }}
+          SUNSTRONG_PASSWORD: ${{ secrets.SUNSTRONG_PASSWORD }}
+          SUNSTRONG_SITE_KEY: ${{ secrets.SUNSTRONG_SITE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python collector.py
