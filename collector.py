@@ -37,17 +37,29 @@ def http_post(url, payload, extra_headers=None):
         return json.loads(resp.read().decode("utf-8"))
 
 def authenticate_sunstrong(email, password):
-    payload = {"username": email, "password": password}
-    resp = http_post(SUNSTRONG_AUTH_URL, payload)
-    # Extract token & site key across standard SunStrong Okta response shapes
+    payload = {
+        "username": email,
+        "password": password,
+        "stateToken": None
+    }
+    extra_headers = {
+        "Accept": "application/json"
+    }
+    resp = http_post(SUNSTRONG_AUTH_URL, payload, extra_headers)
+    
+    # Okta returns data in a sessionToken or accessToken field
     token = (
-        resp.get("access_token")
+        resp.get("sessionToken")
+        or resp.get("access_token")
         or resp.get("accessToken")
         or (resp.get("data") or {}).get("access_token")
         or (resp.get("token") or {}).get("access_token")
     )
+    
     if not token:
-        raise RuntimeError(f"Authentication succeeded but no access token found. Keys: {list(resp.keys())}")
+        print(f"Raw auth response: {json.dumps(resp, indent=2)}")
+        raise RuntimeError(f"Authentication succeeded but no token found. Keys: {list(resp.keys())}")
+    
     return token, resp
 
 def fetch_live_power(token, site_id_override=None):
@@ -150,17 +162,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-def http_post(url, payload, headers=None):
-    data = json.dumps(payload).encode()
-    req = urllib.request.Request(url, data=data, method="POST")
-    req.add_header("Content-Type", "application/json")
-    req.add_header("User-Agent", "solar-collector/1.0")
-    try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            return json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="replace")
-        print(f"HTTP {e.code} from {url}")
-        print(f"Response body: {body}")   # <-- this is the part you're missing
-        raise
